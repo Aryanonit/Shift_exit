@@ -1,0 +1,944 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SHIFT · Exit Calculator</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Barlow+Condensed:wght@300;400;600;700;900&family=Barlow:wght@300;400&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0a0a;
+    --bg2: #111111;
+    --bg3: #181818;
+    --border: #2a2a2a;
+    --amber: #f5a623;
+    --amber-dim: #7a5010;
+    --green: #00e676;
+    --green-dim: #004d25;
+    --red: #ff4444;
+    --text: #e8e8e8;
+    --text-dim: #555;
+    --text-mid: #888;
+    --mono: 'Share Tech Mono', monospace;
+    --sans: 'Barlow Condensed', sans-serif;
+    --body: 'Barlow', sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--body);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Scanline overlay */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.06) 2px,
+      rgba(0,0,0,0.06) 4px
+    );
+    pointer-events: none;
+    z-index: 999;
+  }
+
+  .header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 20px 36px;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg2);
+  }
+
+  .logo {
+    font-family: var(--sans);
+    font-weight: 900;
+    font-size: 22px;
+    letter-spacing: 6px;
+    color: var(--amber);
+    text-transform: uppercase;
+  }
+
+  .logo span { color: var(--text-dim); font-weight: 300; }
+
+  #live-clock {
+    font-family: var(--mono);
+    font-size: 14px;
+    color: var(--text-mid);
+    letter-spacing: 2px;
+  }
+
+  .target-toggle {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
+
+  .target-toggle span {
+    font-family: var(--sans);
+    font-size: 12px;
+    letter-spacing: 2px;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    margin-right: 4px;
+  }
+
+  .tbtn {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--text-mid);
+    font-family: var(--mono);
+    font-size: 12px;
+    padding: 4px 10px;
+    cursor: pointer;
+    transition: all 0.15s;
+    letter-spacing: 1px;
+  }
+
+  .tbtn.active {
+    background: var(--amber);
+    border-color: var(--amber);
+    color: #000;
+    font-weight: bold;
+  }
+
+  .tbtn:hover:not(.active) {
+    border-color: var(--amber);
+    color: var(--amber);
+  }
+
+  /* Main layout */
+  .main {
+    display: grid;
+    grid-template-columns: 1fr 380px;
+    gap: 0;
+    min-height: calc(100vh - 65px);
+  }
+
+  /* Left: Results */
+  .results {
+    padding: 32px 36px;
+    border-right: 1px solid var(--border);
+  }
+
+  .section-label {
+    font-family: var(--sans);
+    font-size: 11px;
+    letter-spacing: 4px;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    margin-bottom: 20px;
+  }
+
+  /* Exit time cards */
+  .exit-cards {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-bottom: 28px;
+  }
+
+  .card {
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    padding: 20px 22px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+  }
+
+  .card.gross::before { background: var(--amber); }
+  .card.effective::before { background: var(--green); }
+
+  .card-type {
+    font-family: var(--sans);
+    font-size: 11px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    margin-bottom: 6px;
+  }
+
+  .card.gross .card-type { color: var(--amber-dim); }
+  .card.effective .card-type { color: var(--green-dim); }
+
+  .card-sub {
+    font-family: var(--body);
+    font-size: 11px;
+    color: var(--text-dim);
+    margin-bottom: 14px;
+  }
+
+  .exit-time {
+    font-family: var(--mono);
+    font-size: 38px;
+    letter-spacing: 2px;
+    line-height: 1;
+    margin-bottom: 10px;
+  }
+
+  .card.gross .exit-time { color: var(--amber); }
+  .card.effective .exit-time { color: var(--green); }
+
+  .exit-time.na { color: var(--text-dim); font-size: 22px; }
+
+  .status-pill {
+    display: inline-block;
+    font-family: var(--sans);
+    font-size: 11px;
+    letter-spacing: 2px;
+    padding: 2px 8px;
+    text-transform: uppercase;
+  }
+
+  .status-pill.can-leave { background: var(--green); color: #000; }
+  .status-pill.wait { background: var(--border); color: var(--text-mid); }
+  .status-pill.overtime { background: var(--red); color: #fff; }
+
+  /* Progress */
+  .progress-section { margin-bottom: 28px; }
+
+  .progress-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 12px;
+  }
+
+  .progress-label {
+    font-family: var(--sans);
+    font-size: 11px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    width: 80px;
+    flex-shrink: 0;
+  }
+
+  .progress-track {
+    flex: 1;
+    height: 6px;
+    background: var(--border);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .progress-fill {
+    height: 100%;
+    width: 0%;
+    transition: width 1s ease;
+    position: relative;
+  }
+
+  .progress-fill::after {
+    content: '';
+    position: absolute;
+    right: 0; top: 0; bottom: 0;
+    width: 3px;
+  }
+
+  .progress-fill.gross-fill { background: var(--amber); }
+  .progress-fill.gross-fill::after { box-shadow: 0 0 8px var(--amber); }
+  .progress-fill.eff-fill { background: var(--green); }
+  .progress-fill.eff-fill::after { box-shadow: 0 0 8px var(--green); }
+
+  .progress-pct {
+    font-family: var(--mono);
+    font-size: 13px;
+    width: 42px;
+    text-align: right;
+    flex-shrink: 0;
+  }
+
+  .progress-pct.gross-c { color: var(--amber); }
+  .progress-pct.eff-c { color: var(--green); }
+
+  /* Countdown */
+  .countdown-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-bottom: 28px;
+  }
+
+  .countdown-box {
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    padding: 16px 18px;
+  }
+
+  .cd-label {
+    font-family: var(--sans);
+    font-size: 10px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    margin-bottom: 8px;
+  }
+
+  .cd-time {
+    font-family: var(--mono);
+    font-size: 22px;
+    letter-spacing: 2px;
+  }
+
+  .cd-time.gross-c { color: var(--amber); }
+  .cd-time.eff-c { color: var(--green); }
+  .cd-time.done { color: var(--green); }
+  .cd-time.overtime-c { color: var(--red); }
+
+  /* Stats row */
+  .stats-row {
+    display: flex;
+    gap: 24px;
+    padding-top: 20px;
+    border-top: 1px solid var(--border);
+  }
+
+  .stat {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .stat-label {
+    font-family: var(--sans);
+    font-size: 10px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--text-dim);
+  }
+
+  .stat-val {
+    font-family: var(--mono);
+    font-size: 16px;
+    color: var(--text);
+  }
+
+  /* Right: Input panel */
+  .input-panel {
+    padding: 32px 28px;
+    background: var(--bg2);
+  }
+
+  .punch-list {
+    margin-bottom: 20px;
+  }
+
+  .punch-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 8px;
+    animation: fadeIn 0.2s ease;
+  }
+
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(-4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .punch-badge {
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 2px;
+    padding: 3px 7px;
+    flex-shrink: 0;
+    width: 38px;
+    text-align: center;
+  }
+
+  .punch-badge.in-badge {
+    background: #1a2e1a;
+    border: 1px solid var(--green-dim);
+    color: var(--green);
+  }
+
+  .punch-badge.out-badge {
+    background: #2e1a0a;
+    border: 1px solid var(--amber-dim);
+    color: var(--amber);
+  }
+
+  .punch-input {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 14px;
+    padding: 7px 10px;
+    width: 100%;
+    letter-spacing: 1px;
+    transition: border-color 0.15s;
+    outline: none;
+  }
+
+  .punch-input:focus {
+    border-color: var(--text-mid);
+  }
+
+  .punch-input.in-input:focus { border-color: var(--green); }
+  .punch-input.out-input:focus { border-color: var(--amber); }
+
+  .del-btn {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    width: 28px;
+    height: 28px;
+    cursor: pointer;
+    font-size: 14px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.15s;
+  }
+
+  .del-btn:hover {
+    border-color: var(--red);
+    color: var(--red);
+  }
+
+  .add-btn {
+    width: 100%;
+    background: transparent;
+    border: 1px dashed var(--border);
+    color: var(--text-dim);
+    font-family: var(--sans);
+    font-size: 12px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    padding: 10px;
+    cursor: pointer;
+    transition: all 0.15s;
+    margin-bottom: 16px;
+  }
+
+  .add-btn:hover {
+    border-color: var(--green);
+    color: var(--green);
+  }
+
+  /* Currently IN indicator */
+  .still-in-toggle {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    margin-bottom: 20px;
+    cursor: pointer;
+    user-select: none;
+    transition: border-color 0.15s;
+  }
+
+  .still-in-toggle:hover { border-color: var(--green); }
+
+  .toggle-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--border);
+    transition: background 0.2s;
+    flex-shrink: 0;
+  }
+
+  .toggle-dot.on {
+    background: var(--green);
+    box-shadow: 0 0 8px var(--green);
+    animation: pulse 1.5s infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.5; }
+  }
+
+  .toggle-text {
+    font-family: var(--sans);
+    font-size: 12px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--text-mid);
+  }
+
+  .toggle-text.on { color: var(--green); }
+
+  /* Divider */
+  .divider {
+    border: none;
+    border-top: 1px solid var(--border);
+    margin: 20px 0;
+  }
+
+  /* Hint */
+  .hint {
+    font-family: var(--body);
+    font-size: 12px;
+    color: var(--text-dim);
+    line-height: 1.6;
+  }
+
+  .hint strong {
+    color: var(--text-mid);
+    font-weight: 400;
+  }
+
+  /* Empty state */
+  .empty-state {
+    text-align: center;
+    padding: 60px 20px;
+    color: var(--text-dim);
+  }
+
+  .empty-icon {
+    font-size: 40px;
+    margin-bottom: 12px;
+    opacity: 0.3;
+  }
+
+  .empty-text {
+    font-family: var(--sans);
+    font-size: 13px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+
+  /* Responsive */
+  @media (max-width: 768px) {
+    .main { grid-template-columns: 1fr; }
+    .exit-cards { grid-template-columns: 1fr; }
+    .results { border-right: none; border-bottom: 1px solid var(--border); }
+    .header { padding: 14px 18px; }
+    .results { padding: 20px 18px; }
+    .input-panel { padding: 20px 18px; }
+    .countdown-row { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<header class="header">
+  <div class="logo">SHIFT <span>·</span> EXIT</div>
+  <div id="live-clock">--:--:--</div>
+  <div class="target-toggle">
+    <span>Target</span>
+    <button class="tbtn" onclick="setTarget(7.5)">7.5h</button>
+    <button class="tbtn active" onclick="setTarget(8)" id="t8">8h</button>
+    <button class="tbtn" onclick="setTarget(9)">9h</button>
+  </div>
+</header>
+
+<div class="main">
+
+  <!-- Left: Results -->
+  <div class="results">
+    <div class="section-label">Exit Analysis</div>
+
+    <div id="empty-state" class="empty-state">
+      <div class="empty-icon">⏱</div>
+      <div class="empty-text">Add your first punch-in time →</div>
+    </div>
+
+    <div id="result-content" style="display:none">
+
+      <div class="exit-cards">
+        <div class="card gross">
+          <div class="card-type">Gross Exit</div>
+          <div class="card-sub">First punch-in + target</div>
+          <div class="exit-time" id="gross-exit">--:--</div>
+          <span class="status-pill wait" id="gross-status">Waiting</span>
+        </div>
+        <div class="card effective">
+          <div class="card-type">Effective Exit</div>
+          <div class="card-sub">Based on actual work time</div>
+          <div class="exit-time" id="eff-exit">--:--</div>
+          <span class="status-pill wait" id="eff-status">Waiting</span>
+        </div>
+      </div>
+
+      <!-- Progress bars -->
+      <div class="progress-section">
+        <div class="section-label">Shift Progress</div>
+        <div class="progress-row">
+          <div class="progress-label">Gross</div>
+          <div class="progress-track">
+            <div class="progress-fill gross-fill" id="gross-bar"></div>
+          </div>
+          <div class="progress-pct gross-c" id="gross-pct">0%</div>
+        </div>
+        <div class="progress-row">
+          <div class="progress-label">Effective</div>
+          <div class="progress-track">
+            <div class="progress-fill eff-fill" id="eff-bar"></div>
+          </div>
+          <div class="progress-pct eff-c" id="eff-pct">0%</div>
+        </div>
+      </div>
+
+      <!-- Countdown -->
+      <div class="section-label">Time Remaining</div>
+      <div class="countdown-row">
+        <div class="countdown-box">
+          <div class="cd-label">Gross · Time left</div>
+          <div class="cd-time gross-c" id="gross-cd">—</div>
+        </div>
+        <div class="countdown-box">
+          <div class="cd-label">Effective · Time left</div>
+          <div class="cd-time eff-c" id="eff-cd">—</div>
+        </div>
+      </div>
+
+      <!-- Stats -->
+      <div class="stats-row">
+        <div class="stat">
+          <div class="stat-label">First In</div>
+          <div class="stat-val" id="stat-first-in">—</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">Gross So Far</div>
+          <div class="stat-val" id="stat-gross">—</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">Effective So Far</div>
+          <div class="stat-val" id="stat-eff">—</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">Sessions</div>
+          <div class="stat-val" id="stat-sessions">—</div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Right: Input panel -->
+  <div class="input-panel">
+    <div class="section-label">Punch Log</div>
+
+    <div class="punch-list" id="punch-list"></div>
+
+    <button class="add-btn" onclick="addPunch()">+ Add Punch Time</button>
+
+    <div class="still-in-toggle" id="still-in-toggle" onclick="toggleStillIn()" style="display:none">
+      <div class="toggle-dot" id="toggle-dot"></div>
+      <div class="toggle-text" id="toggle-text">Currently Punched Out</div>
+    </div>
+
+    <hr class="divider">
+
+    <div class="hint">
+      <strong>How it works:</strong><br><br>
+      Add your punch times in order — the system alternates IN / OUT automatically.<br><br>
+      If you're still inside the office, toggle <strong>"Currently Inside"</strong> to count ongoing time.<br><br>
+      • <strong>Gross</strong> = first punch-in + target hours<br>
+      • <strong>Effective</strong> = actual desk time until target reached
+    </div>
+  </div>
+
+</div>
+
+<script>
+  let punches = []; // array of {time: "HH:MM", minutes: number}
+  let stillIn = false;
+  let targetHours = 8;
+
+  // ── Live clock ──────────────────────────────────────────────
+  function updateClock() {
+    const now = new Date();
+    document.getElementById('live-clock').textContent =
+      now.toLocaleTimeString('en-IN', { hour12: false });
+  }
+  setInterval(updateClock, 1000);
+  updateClock();
+
+  // ── Target toggle ────────────────────────────────────────────
+  function setTarget(h) {
+    targetHours = h;
+    document.querySelectorAll('.tbtn').forEach(b => b.classList.remove('active'));
+    const labels = {7.5: '7.5h', 8: '8h', 9: '9h'};
+    document.querySelectorAll('.tbtn').forEach(b => {
+      if (b.textContent === labels[h]) b.classList.add('active');
+    });
+    recalculate();
+  }
+
+  // ── Parse time string to minutes since midnight ──────────────
+  function parseTime(str) {
+    if (!str || !str.trim()) return null;
+    str = str.trim().toUpperCase();
+
+    // Handle 12h format: "9:37 AM", "10:15AM", "9:37am"
+    const m12 = str.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/);
+    if (m12) {
+      let h = parseInt(m12[1]);
+      const min = parseInt(m12[2]);
+      const ampm = m12[3];
+      if (ampm === 'AM' && h === 12) h = 0;
+      if (ampm === 'PM' && h !== 12) h += 12;
+      return h * 60 + min;
+    }
+
+    // Handle 24h format: "09:37", "1337"
+    const m24 = str.match(/^(\d{1,2}):(\d{2})$/);
+    if (m24) {
+      return parseInt(m24[1]) * 60 + parseInt(m24[2]);
+    }
+
+    // 4-digit: "0937"
+    const m4 = str.match(/^(\d{2})(\d{2})$/);
+    if (m4) {
+      return parseInt(m4[1]) * 60 + parseInt(m4[2]);
+    }
+
+    return null;
+  }
+
+  // ── Format minutes to HH:MM AM/PM ───────────────────────────
+  function fmtTime(minutes) {
+    if (minutes === null || isNaN(minutes)) return '--:--';
+    // Handle overflow past midnight
+    minutes = ((minutes % 1440) + 1440) % 1440;
+    const h24 = Math.floor(minutes / 60);
+    const m = minutes % 60;
+    const ampm = h24 < 12 ? 'AM' : 'PM';
+    const h = h24 % 12 || 12;
+    return `${h}:${String(m).padStart(2, '0')} ${ampm}`;
+  }
+
+  // ── Format duration (minutes) to "Xh Ym" ────────────────────
+  function fmtDur(minutes) {
+    if (minutes === null || isNaN(minutes) || minutes < 0) return '0h 0m';
+    const h = Math.floor(minutes / 60);
+    const m = Math.floor(minutes % 60);
+    return `${h}h ${m}m`;
+  }
+
+  function fmtCountdown(minutes) {
+    if (minutes === null || isNaN(minutes)) return '—';
+    if (minutes <= 0) return 'NOW ✓';
+    const h = Math.floor(minutes / 60);
+    const m = Math.floor(minutes % 60);
+    return h > 0 ? `${h}h ${m}m` : `${m}m`;
+  }
+
+  // ── Get now in minutes since midnight ───────────────────────
+  function nowMinutes() {
+    const n = new Date();
+    return n.getHours() * 60 + n.getMinutes() + n.getSeconds() / 60;
+  }
+
+  // ── Add punch row ────────────────────────────────────────────
+  function addPunch(val = '') {
+    const idx = punches.length;
+    punches.push({ val: val });
+    renderPunches();
+    recalculate();
+  }
+
+  function removePunch(idx) {
+    punches.splice(idx, 1);
+    renderPunches();
+    recalculate();
+  }
+
+  function onPunchChange(idx, val) {
+    punches[idx].val = val;
+    recalculate();
+  }
+
+  function renderPunches() {
+    const list = document.getElementById('punch-list');
+    list.innerHTML = '';
+
+    punches.forEach((p, i) => {
+      const isIn = i % 2 === 0;
+      const row = document.createElement('div');
+      row.className = 'punch-row';
+      row.innerHTML = `
+        <div class="punch-badge ${isIn ? 'in-badge' : 'out-badge'}">${isIn ? 'IN' : 'OUT'}</div>
+        <input type="text"
+          class="punch-input ${isIn ? 'in-input' : 'out-input'}"
+          placeholder="${isIn ? '9:37 AM' : '10:15 AM'}"
+          value="${p.val}"
+          oninput="onPunchChange(${i}, this.value)"
+          onblur="onPunchChange(${i}, this.value)"
+        />
+        <button class="del-btn" onclick="removePunch(${i})">×</button>
+      `;
+      list.appendChild(row);
+    });
+
+    // Show still-in toggle only if there's at least one punch
+    const tog = document.getElementById('still-in-toggle');
+    if (punches.length > 0) {
+      tog.style.display = 'flex';
+    } else {
+      tog.style.display = 'none';
+      stillIn = false;
+    }
+    updateToggleUI();
+  }
+
+  function toggleStillIn() {
+    stillIn = !stillIn;
+    updateToggleUI();
+    recalculate();
+  }
+
+  function updateToggleUI() {
+    const dot = document.getElementById('toggle-dot');
+    const txt = document.getElementById('toggle-text');
+    if (stillIn) {
+      dot.classList.add('on');
+      txt.classList.add('on');
+      txt.textContent = 'Currently Inside Office';
+    } else {
+      dot.classList.remove('on');
+      txt.classList.remove('on');
+      txt.textContent = 'Currently Punched Out';
+    }
+  }
+
+  // ── Main calculation ─────────────────────────────────────────
+  function recalculate() {
+    const parsedTimes = punches.map(p => parseTime(p.val));
+
+    // Need at least first punch-in
+    const firstIn = parsedTimes[0];
+    if (firstIn === null) {
+      showEmpty();
+      return;
+    }
+
+    const targetMin = targetHours * 60;
+    const now = nowMinutes();
+
+    // Build sessions: pairs of (in, out)
+    // If stillIn and last punch is IN (odd count), add open session
+    let effectiveWorked = 0;
+    let sessions = 0;
+
+    for (let i = 0; i < parsedTimes.length; i += 2) {
+      const inT = parsedTimes[i];
+      const outT = parsedTimes[i + 1];
+
+      if (inT === null) continue;
+
+      if (outT !== null) {
+        // Completed session
+        if (outT > inT) {
+          effectiveWorked += outT - inT;
+          sessions++;
+        }
+      } else if (stillIn) {
+        // Open session — count up to now
+        effectiveWorked += Math.max(0, now - inT);
+        sessions++;
+      }
+    }
+
+    // Gross = now - firstIn (wall clock since first punch)
+    const grossSoFar = now - firstIn;
+
+    // Exit times
+    const grossExit = firstIn + targetMin;
+    const effectiveRemaining = Math.max(0, targetMin - effectiveWorked);
+    const effExit = now + effectiveRemaining;
+
+    // Progress (cap at 100)
+    const grossPct = Math.min(100, Math.round((grossSoFar / targetMin) * 100));
+    const effPct = Math.min(100, Math.round((effectiveWorked / targetMin) * 100));
+
+    // Countdowns
+    const grossLeft = grossExit - now;
+    const effLeft = effExit - now;
+
+    // Update UI
+    document.getElementById('empty-state').style.display = 'none';
+    document.getElementById('result-content').style.display = 'block';
+
+    // Exit times
+    document.getElementById('gross-exit').textContent = fmtTime(grossExit);
+    document.getElementById('eff-exit').textContent = fmtTime(effExit);
+
+    // Status pills
+    setStatus('gross-status', grossLeft);
+    setStatus('eff-status', effLeft);
+
+    // Bars
+    document.getElementById('gross-bar').style.width = grossPct + '%';
+    document.getElementById('eff-bar').style.width = effPct + '%';
+    document.getElementById('gross-pct').textContent = grossPct + '%';
+    document.getElementById('eff-pct').textContent = effPct + '%';
+
+    // Countdowns
+    setCountdown('gross-cd', grossLeft, 'gross-c');
+    setCountdown('eff-cd', effLeft, 'eff-c');
+
+    // Stats
+    document.getElementById('stat-first-in').textContent = fmtTime(firstIn);
+    document.getElementById('stat-gross').textContent = fmtDur(grossSoFar);
+    document.getElementById('stat-eff').textContent = fmtDur(effectiveWorked);
+    document.getElementById('stat-sessions').textContent = sessions;
+  }
+
+  function setStatus(id, minutesLeft) {
+    const el = document.getElementById(id);
+    el.className = 'status-pill';
+    if (minutesLeft > 0) {
+      el.classList.add('wait');
+      el.textContent = 'Waiting';
+    } else if (minutesLeft > -30) {
+      el.classList.add('can-leave');
+      el.textContent = 'Can Leave ✓';
+    } else {
+      el.classList.add('overtime');
+      el.textContent = 'Overtime';
+    }
+  }
+
+  function setCountdown(id, minutesLeft, colorClass) {
+    const el = document.getElementById(id);
+    el.className = 'cd-time';
+    if (minutesLeft <= 0) {
+      el.classList.add('done');
+      el.textContent = minutesLeft < -1 ? `+${fmtDur(Math.abs(minutesLeft))}` : 'NOW ✓';
+    } else {
+      el.classList.add(colorClass);
+      el.textContent = fmtCountdown(minutesLeft);
+    }
+  }
+
+  function showEmpty() {
+    document.getElementById('empty-state').style.display = 'block';
+    document.getElementById('result-content').style.display = 'none';
+  }
+
+  // ── Live recalculation every 30s ─────────────────────────────
+  setInterval(() => {
+    if (punches.length > 0) recalculate();
+  }, 30000);
+
+  // ── Boot with one empty punch row ───────────────────────────
+  addPunch('');
+</script>
+</body>
+</html>
